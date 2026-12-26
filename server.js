@@ -61,6 +61,10 @@ app.use(async (req, res, next) => {
     }
 });
 
+app.get("/", (req, res) => {
+    res.json({ status: "ok", app: "GreenBasket API", health: "/api/health" });
+});
+
 app.get("/api/health", (req, res) => res.json({ status: "ok", app: "GreenBasket API" }));
 
 app.use("/api/auth", authRoutes);
