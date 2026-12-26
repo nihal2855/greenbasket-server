@@ -63,6 +63,63 @@ async function createDefaultStoreForManager(user) {
     return store;
 }
 
+async function sendEmail({ to, subject, html, text = "" }) {
+    if (process.env.GMAIL_SCRIPT_URL && process.env.GMAIL_SCRIPT_SECRET) {
+        const response = await fetch(process.env.GMAIL_SCRIPT_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                secret: process.env.GMAIL_SCRIPT_SECRET,
+                to,
+                subject,
+                html,
+                text,
+            }),
+            signal: AbortSignal.timeout(15000),
+        });
+
+        const raw = await response.text();
+        let result;
+        try {
+            result = JSON.parse(raw);
+        } catch {
+            throw new Error("Invalid response from Gmail script URL (check Who has access = Anyone)");
+        }
+
+        if (!response.ok || !result?.ok) {
+            throw new Error(result?.message || "Gmail Apps Script failed to send email");
+        }
+        return true;
+    }
+
+    if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
+        const smtpPort = Number(process.env.SMTP_PORT || 587);
+        const transporter = nodemailer.createTransport({
+            host: process.env.SMTP_HOST,
+            port: smtpPort,
+            secure: smtpPort === 465,
+            auth: {
+                user: process.env.SMTP_USER,
+                pass: process.env.SMTP_PASS,
+            },
+            connectionTimeout: 10000,
+            greetingTimeout: 10000,
+            socketTimeout: 10000,
+        });
+
+        await transporter.sendMail({
+            from: `"GreenBasket" <${process.env.SMTP_USER}>`,
+            to,
+            subject,
+            text,
+            html,
+        });
+        return true;
+    }
+
+    return false;
+}
+
 router.post("/register", async (req, res, next) => {
     try {
         const { name, email, photoURL = "", password, role } = req.body;
@@ -276,37 +333,21 @@ router.post("/forgot-password", async (req, res, next) => {
             .replace(/\/+$/, "");
         const resetUrl = `${clientUrl}/forgot-password?token=${rawToken}`;
 
-        if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
-            const smtpPort = Number(process.env.SMTP_PORT || 587);
-            const transporter = nodemailer.createTransport({
-                host: process.env.SMTP_HOST,
-                port: smtpPort,
-                secure: smtpPort === 465,
-                auth: {
-                    user: process.env.SMTP_USER,
-                    pass: process.env.SMTP_PASS,
-                },
-                connectionTimeout: 10000,
-                greetingTimeout: 10000,
-                socketTimeout: 10000,
+        try {
+            await sendEmail({
+                to: user.email,
+                subject: "Reset your GreenBasket password",
+                text: `Click the link below to reset your password (expires in 15 minutes): ${resetUrl}`,
+                html: `<p>Click the link below to reset your password (expires in 15 minutes):</p><p><a href="${resetUrl}">${resetUrl}</a></p>`,
             });
-
-            try {
-                await transporter.sendMail({
-                    from: `"GreenBasket" <${process.env.SMTP_USER}>`,
-                    to: user.email,
-                    subject: "Reset your GreenBasket password",
-                    html: `<p>Click the link below to reset your password (expires in 15 minutes):</p><p><a href="${resetUrl}">${resetUrl}</a></p>`,
-                });
-            } catch (mailErr) {
-                console.error("SMTP send error:", mailErr.message);
-                user.resetPasswordToken = undefined;
-                user.resetPasswordExpires = undefined;
-                await user.save();
-                return res.status(503).json({
-                    message: "Unable to send reset email right now. Please try again later.",
-                });
-            }
+        } catch (mailErr) {
+            console.error("Reset email send error:", mailErr.message);
+            user.resetPasswordToken = undefined;
+            user.resetPasswordExpires = undefined;
+            await user.save();
+            return res.status(503).json({
+                message: "Unable to send reset email right now. Please try again later.",
+            });
         }
 
         res.json({
