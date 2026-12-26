@@ -1,9 +1,9 @@
 # GreenBasket — Backend API Server
-
-## Overview
-
+       
+## Overview 
+ 
 This repository contains the REST API backend for **GreenBasket**, a smart grocery marketplace and delivery platform. Built with Node.js, Express, and MongoDB (Mongoose), it handles role-based authentication (Customer, Store Manager, and Admin), store and product management, persistent shopping carts, order lifecycles, SSLCommerz & Cash on Delivery (COD) payments, MongoDB aggregation analytics, and a live-catalogue-grounded Google Gemini AI Grocery Assistant.
-
+ 
 ## Tech Stack
 
 * **Runtime & Framework:** Node.js, Express.js
